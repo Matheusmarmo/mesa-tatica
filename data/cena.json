@@ -1,0 +1,35 @@
+{
+ "v": 2,
+ "map": {
+  "src": "img/mapas/vestiario.jpeg",
+  "natW": 2752,
+  "natH": 1536,
+  "cell": 120,
+  "offX": 0,
+  "offY": 0,
+  "cols": 30,
+  "rows": 20,
+  "mpc": 1.5,
+  "gridOn": false,
+  "gridColor": "#ffffff",
+  "gridOpacity": 0.1,
+  "snap": true
+ },
+ "tokens": [],
+ "objects": [],
+ "domains": [],
+ "dom": {
+  "r": 6,
+  "rs": 2,
+  "name": "Eduarda",
+  "audio": "audio/expansao-de-dominio.mp3",
+  "vol": 0.8,
+  "dur": 4,
+  "op": 0.82,
+  "noFx": false
+ },
+ "nextId": 125,
+ "opts": {
+  "hideNpc": true
+ }
+}
