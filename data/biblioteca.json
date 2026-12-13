@@ -66,6 +66,51 @@
       "tipo": "jogador"
     },
     {
+      "nome": "Logan",
+      "grupo": "Os Quarto",
+      "fotos": [
+         "img/personagens/normal/Logan.jpeg",
+        "img/personagens/Logan-normal.jpeg",
+        "img/personagens/machucado/Logan-machucado.jpeg",
+        "img/personagens/caido/Logan-caido.jpeg"
+      ],
+      "tamanho": 1,
+      "notas": "Classe Especial",
+      "pvMax": 88888,
+      "eaMax": 8888,
+      "tipo": "Quarto"
+    },
+    {
+      "nome": "Ishida",
+      "grupo": "Os Quarto",
+      "fotos": [
+         "img/personagens/normal/ishida.jpeg",
+        "img/personagens/ishida-normal.jpeg",
+        "img/personagens/machucado/ishida-machucado.jpeg",
+        "img/personagens/caido/ishida-caido.jpeg"
+      ],
+      "tamanho": 1,
+      "notas": "Classe Especial",
+      "pvMax": 88888,
+      "eaMax": 8888,
+      "tipo": "Quarto"
+    },
+    {
+      "nome": "Apollo",
+      "grupo": "Os Quartos",
+      "fotos": [
+        "img/personagens/normal/apollo.jpeg",
+        "img/personagens/apollo-normal.jpeg",
+        "img/personagens/machucado/apollo-machucado.jpeg",
+        "img/personagens/caido/apollo-caido.jpeg"
+      ],
+      "tamanho": 1,
+      "notas": "Classe Especial",
+      "pvMax": 88888,
+      "eaMax": 8888,
+      "tipo": "Quarto"
+    },
+    {
       "nome": "Kenshin Zenin",
       "grupo": "Jogadores",
       "fotos": [
