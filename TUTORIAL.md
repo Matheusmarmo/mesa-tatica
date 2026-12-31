@@ -12,6 +12,8 @@ vtt-rpg/
 ├── TUTORIAL.md           ← este guia
 ├── data/
 │   └── biblioteca.json   ← lista de mapas, personagens e objetos prontos (você edita)
+├── vendor/
+│   └── peerjs.min.js     ← biblioteca da sala online (não mexa)
 ├── audio/                ← áudios da Expansão de Domínio (.mp3, .ogg, .wav)
 └── img/
     ├── mapas/            ← coloque aqui as imagens dos mapas
@@ -64,6 +66,8 @@ Tudo fica no botão **🗺 Mapa**, na seção **🌀 Domínios** (as seções do
 - Círculos sem token têm um **✥** na etiqueta do alto: arraste por ali para mover.
 
 **Domínio Simples.** Cria um anel azul tracejado, sem cena e sem áudio, com o raio definido em **Raio do Domínio Simples**. Se você escolher um token em "Centro do domínio", o anel **segue o token** quando ele é movido.
+
+**Domínio Aberto (botão DOM. ABERTO).** É a Expansão **sem barreira**. Tem a própria cena (**DOMÍNIO ABERTO**, em tons de brasa, com o fundo mais leve) e, no mapa, nasce um **anel de brasa que não escurece o terreno**, para mostrar que o espaço continua aberto. Usa o mesmo nome, áudio, volume e duração da Expansão, mas tem raio próprio (**Raio do Domínio Aberto**). Aparece na lista de domínios como "◍ Aberto" e, sem token, também tem o **✥** para arrastar. Na sala online, os jogadores veem a cena e o anel ao vivo.
 
 **Importante para jogar por compartilhamento de tela:** o som só chega aos jogadores se você compartilhar a **aba do navegador** com a opção de compartilhar o áudio da aba marcada (Discord, Meet e Zoom mostram isso ao escolher o que compartilhar). Compartilhando a janela ou a tela inteira, eles veem a cena, mas não ouvem o áudio.
 
@@ -179,7 +183,7 @@ Se aparecer erro 404, espere mais um pouco e confirme que `index.html` está na 
 
 ## 7. Como jogar com os amigos (leia com atenção)
 
-O programa salva tudo **no navegador de cada pessoa**. Isso significa que, quando você move um token, **o token não se move automaticamente na tela dos jogadores**. Não existe sincronização em tempo real, porque isso exigiria um servidor. Há três jeitos de lidar com isso:
+O programa salva tudo **no navegador de cada pessoa**. Isso significa que, quando você move um token, **o token não se move automaticamente na tela dos jogadores**. Sem a sala online, não há sincronização em tempo real. Há três jeitos de lidar com isso:
 
 1. **Compartilhar a tela (o mais simples).** Abra a mesa, entre numa chamada (Discord, Meet, Zoom) e compartilhe a aba. Você move os tokens e todos veem.
 2. **Cena publicada pelo mestre.** Para entregar uma cena pronta:
@@ -189,11 +193,37 @@ O programa salva tudo **no navegador de cada pessoa**. Isso significa que, quand
    4. Os jogadores abrem o link e clicam em **🌐 Carregar a cena do mestre**. Na primeira visita, a cena carrega sozinha.
    
    Se a página mostrar a cena antiga, aperte `Ctrl + F5`, porque o GitHub Pages guarda cache por alguns minutos. Cada atualização é manual: sempre que mudar a cena, exporte e suba de novo.
-3. **Sincronização de verdade (próximo passo opcional).** Dá para evoluir este projeto para tempo real usando um serviço gratuito como Firebase, Supabase ou PeerJS. Isso exige um pouco mais de código; se quiser, peça que eu monte essa versão.
+3. **Sala online em tempo real.** Já vem pronta, com administrador e jogadores, sem servidor seu: veja a seção **Sala online** logo abaixo.
 
 Atenção: ocultar dados é só visual. Se você publicar a cena em `data/cena.json` (opção 2 acima), quem abrir o arquivo no navegador consegue ler o PV dos NPCs. Para jogar só com compartilhamento de tela, isso não é problema.
 
 Observação: mapas e fotos que você **enviar pelo botão "Enviar arquivo…"** ficam só no seu navegador (e ocupam o limite de cerca de 5 MB do localStorage). Para os jogadores verem as imagens, coloque os arquivos nas pastas `img/` do repositório e use o caminho.
+
+### Sala online: administrador e jogadores em computadores diferentes
+
+Em **📡 Mesa → 🌐 Sala online** você abre uma sala para jogadores que estão em outros computadores e celulares, sem servidor seu e sem conta em nenhum serviço. Funciona por PeerJS (WebRTC): o PeerJS Cloud só apresenta os navegadores uns aos outros, e **a mesa mesmo roda no seu navegador**.
+
+**Dois tipos de usuário**
+
+- **Administrador (você):** quem abre a sala. Vê tudo (PV e EA de NPCs, anotações, fichas) e controla mapa, tokens, domínios e transmissão. A **senha de administrador** é pedida para abrir a sala e fica guardada só no seu navegador (como "hash"). Em F5 na mesma aba a sala reabre sozinha.
+- **Jogador:** entra pelo link com **nome** e (se você definiu) a **senha da sala**. Vê a cena ao vivo, só com os dados que a mesa pode ver, rola dados (o resultado aparece para você) e só move os **tokens que você atribuir** a ele. Não consegue editar nada, ver fichas ou virar administrador: o seu navegador só aceita três pedidos dele (entrar, mover o próprio token, rolar dados).
+
+**Como usar**
+
+1. **📡 Mesa**: preencha **Código da sala** (ex.: `guerra`), **Senha de administrador** e, se quiser, **Senha dos jogadores**. Clique em **🌐 Abrir sala**.
+2. Clique em **🔗 Copiar link dos jogadores** e mande no grupo. O link é do tipo `https://SEU-USUARIO.github.io/mesa-tatica/?sala=guerra`.
+3. Cada jogador abre o link, digita nome e senha e entra. Seu nome aparece na lista, com a opção **Dar um token…**: escolha o token dele. O token dele fica com um brilho dourado e ele pode arrastá-lo. Para tirar, clique no nome do token na lista (✕). A atribuição fica guardada por nome, então vale na próxima sessão.
+4. **✕** ao lado do nome expulsa o jogador. **⏹ Fechar sala** encerra tudo.
+
+Cortina, modo manual de transmissão, imagem em tela cheia, Expansão de Domínio, Domínio Aberto e Domínio Simples funcionam também para os jogadores online. Se o jogador cair, ele tenta reconectar sozinho a cada poucos segundos.
+
+**Limites (leia)**
+
+- **A sala só existe com a sua aba aberta.** Se você fechar o navegador, todos caem; ao reabrir e entrar com a senha de administrador, eles reconectam sozinhos.
+- Aba em segundo plano pode ficar mais lenta em alguns navegadores; deixe a aba da mesa em uma janela própria.
+- Algumas redes (empresas, escolas, alguns 4G) bloqueiam conexão direta entre computadores. Se um jogador não conseguir entrar, tente outra rede ou o Wi-Fi.
+- A senha da sala impede curiosos, mas é uma mesa de amigos, não um banco: não use uma senha que você usa em outros lugares.
+- O compartilhamento de tela continua funcionando como antes (**Abrir tela dos jogadores**).
 
 ## 8. Testar no seu computador antes de publicar
 
