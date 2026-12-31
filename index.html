@@ -111,6 +111,9 @@
           <button id="btnExpd" class="expd" title="Cena de Expansão de Domínio para todos verem, com áudio, e depois o círculo escuro no mapa">EXPD<small>Expansão de Domínio</small></button>
           <button id="btnDomSimples" class="simples" title="Cria um anel de Domínio Simples (sem cena)">Domínio Simples</button>
         </div>
+        <div class="row">
+          <button id="btnDomAberto" class="aberto" title="Cena de Domínio Aberto (Expansão sem barreira): o círculo não escurece o mapa">DOM. ABERTO<small>Expansão sem barreira</small></button>
+        </div>
         <label>Centro do domínio
           <select id="domCenter"><option value="">📍 Centro da tela</option></select>
         </label>
@@ -118,6 +121,7 @@
         <div class="grid2">
           <label>Raio da Expansão (casas)<input id="domR" type="number" min="0.5" max="60" step="0.5"></label>
           <label>Raio do Domínio Simples (casas)<input id="domRs" type="number" min="0.5" max="60" step="0.5"></label>
+          <label>Raio do Domínio Aberto (casas)<input id="domRa" type="number" min="0.5" max="60" step="0.5"></label>
         </div>
         <p class="hint" id="domMeters"></p>
         <label>Nome do domínio (opcional, aparece sob o título e no círculo)
@@ -223,7 +227,23 @@
       <button id="btnCurtain" class="wide toggle">🎬 Cortina: mesa vê “preparando a cena…”</button>
       <label class="check"><input id="txViewer" type="checkbox"> <span>Mostrar nas janelas dos jogadores a imagem em tela cheia que eu abrir</span></label>
       <hr>
-      <p class="hint">Na tela dos jogadores <b>não chegam</b>: PV, EA e anotações de NPCs (com 🔒 ligado), anotações de qualquer token, painéis, fichas e menus. Quem não está no mesmo navegador do mestre abre o link e vê a cena publicada em <code>data/cena.json</code>.</p>
+      <h4 class="sub">🌐 Sala online (jogadores em outros computadores)</h4>
+      <p class="hint">Você é o <b>administrador</b>: o seu navegador vira o servidor da sala, então <b>deixe esta aba aberta</b> durante a sessão. Os jogadores entram pelo link com nome e senha, veem a cena ao vivo e só movem o token que você der a eles.</p>
+      <div id="netSetup">
+        <label>Código da sala<input id="netCode" type="text" maxlength="24" placeholder="ex.: guerra" autocomplete="off"></label>
+        <label>Senha de administrador<input id="netAdminPass" type="password" autocomplete="off" placeholder="só você sabe; serve para reabrir a sala"></label>
+        <label>Senha dos jogadores (vazio = sem senha)<input id="netPlayerPass" type="password" autocomplete="off"></label>
+        <button id="btnNetOpen" class="wide primary">🌐 Abrir sala</button>
+      </div>
+      <div id="netLive" hidden>
+        <p id="netStatus" class="hint"></p>
+        <label>Link dos jogadores<input id="netLink" type="text" readonly></label>
+        <button id="btnNetCopy" class="wide">🔗 Copiar link dos jogadores</button>
+        <ul id="netPlayers" class="mini-list"></ul>
+        <button id="btnNetClose" class="wide danger">⏹ Fechar sala</button>
+      </div>
+      <hr>
+      <p class="hint">Na tela dos jogadores <b>não chegam</b>: PV, EA e anotações de NPCs (com 🔒 ligado), anotações de qualquer token, painéis, fichas e menus. Sem sala online, quem não está no mesmo navegador do mestre abre o link do modo jogador e vê a cena publicada em <code>data/cena.json</code>.</p>
     </div>
   </aside>
 
@@ -348,8 +368,20 @@
   <div id="domFx" hidden title="Clique para pular">
     <div class="fxRings"><i></i><i></i><i></i></div>
     <div class="fxFlash"></div>
-    <div class="domTitle">EXPANSÃO DE DOMÍNIO</div>
+    <div class="domTitle" id="domFxTitle">EXPANSÃO DE DOMÍNIO</div>
     <div class="domSub" id="domFxSub"></div>
+  </div>
+
+  <!-- entrada do jogador na sala online -->
+  <div id="login" class="player-only" hidden>
+    <form id="loginForm" class="loginbox" autocomplete="off">
+      <h2>⚔ Mesa Tática</h2>
+      <p>Sala <b id="loginRoom"></b></p>
+      <label>Seu nome<input id="loginName" type="text" maxlength="24" required></label>
+      <label>Senha da sala<input id="loginPass" type="password" placeholder="deixe vazio se não tiver"></label>
+      <button id="btnLogin" type="submit" class="primary wide">Entrar na mesa</button>
+      <p id="loginMsg"></p>
+    </form>
   </div>
 
   <!-- cortina e aviso de som (modo jogador) -->
@@ -358,6 +390,7 @@
 
   <div id="toast" hidden></div>
 
+  <script src="vendor/peerjs.min.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
