@@ -15,7 +15,8 @@
   const STORE_KEY = 'vtt-rpg-v1';
   const TX_KEY = 'vtt-rpg-v1-tx';
   // modo jogador: abra index.html?modo=jogador. Essa tela nunca lê nem grava o salvamento do mestre.
-  const PLAYER = new URLSearchParams(location.search).get('modo') === 'jogador' || location.hash === '#jogador';
+  const ROOM = (new URLSearchParams(location.search).get('sala') || '').toLowerCase().replace(/[^a-z0-9-]/g, ''); // sala online (PeerJS)
+  const PLAYER = new URLSearchParams(location.search).get('modo') === 'jogador' || location.hash === '#jogador' || !!ROOM;
   document.body.classList.toggle('player-mode', PLAYER);
   const SLOT_NAMES = ['Avatar (ícone do token)', 'Normal (tela grande)', 'Machucado', 'Caído / Morto'];
   const SLOT_SHORT = ['Avatar', 'Normal', 'Machucado', 'Caído'];
@@ -60,13 +61,13 @@
 
   // configuração global dos domínios (menu Mapa → Domínios)
   function defaultDomCfg() {
-    return { r: 6, rs: 2, name: '', audio: 'audio/exemplo-dominio.wav', vol: 0.8, dur: 4, op: 0.82, noFx: false };
+    return { r: 6, rs: 2, ra: 8, name: '', audio: 'audio/exemplo-dominio.wav', vol: 0.8, dur: 4, op: 0.82, noFx: false };
   }
   function normalizeDomCfg(c) {
     const d = defaultDomCfg();
     if (!c || typeof c !== 'object') return d;
     return {
-      r: clamp(num(c.r, d.r), 0.5, 60), rs: clamp(num(c.rs, d.rs), 0.5, 60),
+      r: clamp(num(c.r, d.r), 0.5, 60), rs: clamp(num(c.rs, d.rs), 0.5, 60), ra: clamp(num(c.ra, d.ra), 0.5, 60),
       name: String(c.name ?? '').slice(0, 60),
       audio: typeof c.audio === 'string' ? c.audio : d.audio,
       vol: clamp(num(c.vol, d.vol), 0, 1), dur: clamp(num(c.dur, d.dur), 2, 20),
@@ -76,7 +77,7 @@
   function normalizeDomain(d, i = 0) {
     return {
       id: d.id ?? ('d' + Date.now() + i),
-      kind: d.kind === 'simples' ? 'simples' : 'expansao',
+      kind: d.kind === 'simples' ? 'simples' : d.kind === 'aberto' ? 'aberto' : 'expansao',
       gx: num(d.gx, 0), gy: num(d.gy, 0),
       r: clamp(num(d.r, 4), 0.5, 60),
       tokenId: d.tokenId ? String(d.tokenId) : null,
@@ -373,7 +374,7 @@
     el.style.setProperty('--fs', px * 0.42 + 'px');
     el.style.setProperty('--bs', Math.max(18, px * 0.28) + 'px');
     el.style.setProperty('--barh', Math.max(4, px * 0.07) + 'px');
-    el.className = 'token st-' + t.status + (t.id === selectedId ? ' selected' : '');
+    el.className = 'token st-' + t.status + (t.id === selectedId ? ' selected' : '') + (isMine(t.id) ? ' mine' : '');
 
     const slot = faceSlot(t);
     const src = slot >= 0 ? t.photos[slot] : '';
@@ -482,7 +483,7 @@
       return;
     }
 
-    if (!PLAYER && tokEl && e.button === 0) {
+    if (tokEl && e.button === 0 && (!PLAYER || isMine(tokEl.dataset.id))) {
       const t = findToken(tokEl.dataset.id);
       if (!t) return;
       selectToken(t.id);
@@ -591,11 +592,16 @@
         const t = findToken(ds.id);
         if (ds.moved && t) {
           snapToken(t);
-          // traz para a frente
-          state.tokens = state.tokens.filter((o) => o !== t).concat(t);
-          renderAllTokens(); save();
+          if (PLAYER) { // jogador online: o admin (anfitrião) confere e aplica o movimento
+            renderToken(t); renderDomains();
+            netSendPlayer({ t: 'move', id: t.id, gx: t.gx, gy: t.gy });
+          } else {
+            // traz para a frente
+            state.tokens = state.tokens.filter((o) => o !== t).concat(t);
+            renderAllTokens(); save();
+          }
         } else if (t && e.type === 'pointerup') {
-          openModal(t.id);
+          if (PLAYER) openTokenForPlayer(t.id); else openModal(t.id);
         }
       } else if (ds.kind === 'obj') {
         const o = findObj(ds.id);
@@ -613,6 +619,7 @@
         }
       }
       dragState = null;
+      if (pendingSnap) { const s = pendingSnap; pendingSnap = null; applyRemote(s); }
     }
     if (PLAYER && mode === 'pan' && tapTok && e.type === 'pointerup') {
       const q = vpPoint(e);
@@ -1251,11 +1258,11 @@
       const free = !domAttached(d);
       el.className = 'dom ' + d.kind + (free ? ' free' : '') + (wasSpawn ? ' spawn' : '');
       const lab = el.querySelector('.dlabel');
-      lab.textContent = (free ? '✥ ' : '') + (d.kind === 'simples' ? 'Domínio Simples' : (d.name || 'Expansão de Domínio'));
+      lab.textContent = (free ? '✥ ' : '') + (d.kind === 'simples' ? 'Domínio Simples' : (d.name || (d.kind === 'aberto' ? 'Domínio Aberto' : 'Expansão de Domínio')));
       lab.title = free ? 'Arraste para mover o domínio' : '';
     }
     // Domínio Simples sempre por cima das Expansões; só mexe no DOM se a ordem mudou (não reinicia as animações)
-    const ord = [...state.domains.filter((d) => d.kind === 'expansao'), ...state.domains.filter((d) => d.kind === 'simples')];
+    const ord = [...state.domains.filter((d) => d.kind === 'expansao'), ...state.domains.filter((d) => d.kind === 'aberto'), ...state.domains.filter((d) => d.kind === 'simples')];
     ord.forEach((d, i) => { const el = domEls.get(d.id); if (domLayer.children[i] !== el) domLayer.insertBefore(el, domLayer.children[i] || null); });
   }
 
@@ -1274,7 +1281,7 @@
       const b = document.createElement('button');
       const tk = domAttached(d) ? findToken(d.tokenId) : null;
       b.className = 'nm'; b.title = 'Centralizar na tela';
-      b.textContent = (d.kind === 'simples' ? '◌ Simples' : '● Expansão') + (tk ? ' · ' + tk.name : '');
+      b.textContent = (d.kind === 'simples' ? '◌ Simples' : d.kind === 'aberto' ? '◍ Aberto' : '● Expansão') + (tk ? ' · ' + tk.name : '');
       b.addEventListener('click', () => { const c = domCenterOf(d); centerOnGrid(c.gx, c.gy); });
       const r = document.createElement('input');
       r.type = 'number'; r.min = '0.5'; r.max = '60'; r.step = '0.5'; r.value = d.r; r.title = 'Raio em casas';
@@ -1304,9 +1311,9 @@
     const cfg = state.dom;
     const d = normalizeDomain({
       id: 'd' + state.nextId++, kind, gx: c.gx, gy: c.gy,
-      r: kind === 'simples' ? cfg.rs : cfg.r,
+      r: kind === 'simples' ? cfg.rs : kind === 'aberto' ? cfg.ra : cfg.r,
       tokenId: kind === 'simples' ? c.tokenId : null, // só o Domínio Simples segue o token
-      name: kind === 'expansao' ? cfg.name : '',
+      name: kind !== 'simples' ? cfg.name : '',
     });
     state.domains.push(d);
     if (animate) spawnIds.add(d.id);
@@ -1337,8 +1344,10 @@
   }
 
   /* ----- cena em tela cheia ----- */
-  function runDomainFx(onSpawn) {
+  function runDomainFx(onSpawn, kind = 'expansao') {
     const fx = $('domFx'), dur = state.dom.dur;
+    fx.classList.toggle('open', kind === 'aberto');
+    $('domFxTitle').textContent = kind === 'aberto' ? 'DOMÍNIO ABERTO' : 'EXPANSÃO DE DOMÍNIO';
     fxActive = true; fxOnSpawn = onSpawn;
     ['mapPanel', 'objPanel'].forEach((p) => { $(p).hidden = true; });
     $('btnMap').classList.remove('on');
@@ -1361,12 +1370,12 @@
   }
   function skipFx() { if (!fxActive) return; stopDomAudio(); endFx(); }
 
-  function triggerExpansion() {
+  function triggerExpansion(kind = 'expansao') {
     if (fxActive) return;
     const c = pickDomCenter();
-    if (state.dom.noFx) { addDomain('expansao', c); return; }
-    tcast({ t: 'fx', name: state.dom.name, dur: state.dom.dur, audio: state.dom.audio, vol: state.dom.vol });
-    runDomainFx(() => addDomain('expansao', c));
+    if (state.dom.noFx) { addDomain(kind, c); return; }
+    tcast({ t: 'fx', kind, name: state.dom.name, dur: state.dom.dur, audio: state.dom.audio, vol: state.dom.vol });
+    runDomainFx(() => addDomain(kind, c), kind);
   }
   function triggerSimple() {
     addDomain('simples', pickDomCenter());
@@ -1374,19 +1383,20 @@
 
   function syncDomPanel() {
     const c = state.dom;
-    $('domR').value = c.r; $('domRs').value = c.rs; $('domName').value = c.name;
+    $('domR').value = c.r; $('domRs').value = c.rs; $('domRa').value = c.ra; $('domName').value = c.name;
     $('domAudio').value = c.audio; $('domVol').value = c.vol; $('domDur').value = c.dur;
     $('domOp').value = c.op; $('domNoFx').checked = c.noFx;
     updDomMeters(); refreshDomCenter(); refreshDomList(); refreshObjList();
   }
   function updDomMeters() {
     const c = state.dom, m = state.map.mpc;
-    $('domMeters').textContent = `Expansão ≈ ${fmtN(c.r * m)} m de raio · Domínio Simples ≈ ${fmtN(c.rs * m)} m de raio (1 casa = ${fmtN(m)} m).`;
+    $('domMeters').textContent = `Expansão ≈ ${fmtN(c.r * m)} m de raio · Domínio Aberto ≈ ${fmtN(c.ra * m)} m · Domínio Simples ≈ ${fmtN(c.rs * m)} m (1 casa = ${fmtN(m)} m).`;
   }
 
   function bindDomains() {
     const C = () => state.dom;
     $('domR').addEventListener('input', (e) => { C().r = clamp(num(e.target.value, 6), 0.5, 60); updDomMeters(); save(); });
+    $('domRa').addEventListener('input', (e) => { C().ra = clamp(num(e.target.value, 8), 0.5, 60); updDomMeters(); save(); });
     $('domRs').addEventListener('input', (e) => { C().rs = clamp(num(e.target.value, 2), 0.5, 60); updDomMeters(); save(); });
     $('domName').addEventListener('input', (e) => { C().name = e.target.value.slice(0, 60); save(); });
     $('domAudio').addEventListener('change', (e) => { C().audio = e.target.value.trim(); save(); });
@@ -1401,6 +1411,7 @@
       if (playDomAudio(true)) { audioTesting = true; $('btnDomAudioTest').textContent = '⏹ Parar'; }
     });
     $('btnExpd').addEventListener('click', () => { C().audio = $('domAudio').value.trim(); triggerExpansion(); });
+    $('btnDomAberto').addEventListener('click', () => { C().audio = $('domAudio').value.trim(); triggerExpansion('aberto'); });
     $('btnDomSimples').addEventListener('click', triggerSimple);
     $('btnDomClear').addEventListener('click', () => {
       if (!state.domains.length) return;
@@ -1449,6 +1460,7 @@
     const log = $('diceLog');
     log.prepend(li);
     while (log.children.length > 30) log.lastChild.remove();
+    if (PLAYER && ROOM) netSendPlayer({ t: 'roll', label: r.label, total: r.total, detail: r.kept.map((o) => (o.keep ? o.v : '(' + o.v + ')')).join(', ') });
   }
 
   /* ---------------------------------------------------------
@@ -1731,7 +1743,11 @@
   const peers = new Map();       // janelas de jogadores conectadas: id -> última vez visto
   let lastSent = null, txPending = false, txTimer = null;
 
-  const tcast = (msg) => { if (!PLAYER && bc) { try { bc.postMessage(msg); } catch (e) { console.warn(e); } } };
+  const tcast = (msg) => {
+    if (PLAYER) return;
+    if (bc) { try { bc.postMessage(msg); } catch (e) { console.warn(e); } }
+    netBroadcast(msg);
+  };
   const playersAlive = () => [...peers.values()].some((ts) => Date.now() - ts < 11000);
   const playersCount = () => [...peers.values()].filter((ts) => Date.now() - ts < 11000).length;
 
@@ -1749,14 +1765,14 @@
     return redactInPlace(c);
   }
   function sendSnapshot() {
-    if (!bc) return;
+    if (!bc && !net.open) return;
     clearTimeout(txTimer);
     lastSent = publicSnapshot(); txPending = false;
     tcast({ t: 'state', snap: lastSent, curtain: tx.curtain });
     updateTxUi();
   }
   function queueTx() {
-    if (PLAYER || !bc) return;
+    if (PLAYER || (!bc && !net.open)) return;
     if (!tx.live) { if (!txPending) { txPending = true; updateTxUi(); } return; }
     clearTimeout(txTimer); txTimer = setTimeout(sendSnapshot, 250);
   }
@@ -1822,7 +1838,9 @@
   const setPlayerStatus = (s) => { $('playerStatus').textContent = s; };
   const setCurtain = (on) => { $('curtain').hidden = !on; };
 
+  let pendingSnap = null;
   function applyRemote(snap) {
+    if (dragState && dragState.kind === 'token') { pendingSnap = snap; return; } // não puxa o token da mão do jogador
     const old = state.view, oldSrc = state.map.src;
     state = normalizeState(snap);
     state.view = old;
@@ -1846,7 +1864,7 @@
   function remoteFx(m) {
     if (fxActive) return;
     state.dom = Object.assign({}, state.dom, { name: String(m.name || '').slice(0, 60), dur: clamp(num(m.dur, 4), 2, 20), audio: String(m.audio || ''), vol: clamp(num(m.vol, 0.8), 0, 1) });
-    runDomainFx(null);
+    runDomainFx(null, m.kind === 'aberto' ? 'aberto' : 'expansao');
   }
 
   // toque num token na tela dos jogadores: abre a imagem grande (só para quem tocou)
@@ -1860,7 +1878,7 @@
 
   function onPlayerMsg(m) {
     if (!m || typeof m !== 'object') return;
-    if (m.t === 'state' && m.snap) { applyRemote(m.snap); setCurtain(!!m.curtain); setPlayerStatus('🟢 ao vivo com o mestre'); }
+    if (m.t === 'state' && m.snap) { applyRemote(m.snap); setCurtain(!!m.curtain); setPlayerStatus(ROOM ? '🟢 ' + my.name + ' · ao vivo' : '🟢 ao vivo com o mestre'); }
     else if (m.t === 'curtain') setCurtain(!!m.on);
     else if (m.t === 'viewer') { if (m.open && m.src) showRemoteViewer(m); else if (remoteViewerOpen) closeViewer(); }
     else if (m.t === 'fx') remoteFx(m);
@@ -1870,6 +1888,12 @@
     document.title = 'Mesa Tática — Jogadores';
     $('emptyHint').textContent = 'Aguardando o mestre iniciar a cena…'; $('emptyHint').hidden = false;
     bootView();
+    if (ROOM) {
+      const h = $('soundHint'); h.hidden = false;
+      window.addEventListener('pointerdown', () => { h.hidden = true; }, { once: true });
+      initOnlinePlayer();
+      return;
+    }
     if (bc) {
       bc.onmessage = (ev) => onPlayerMsg(ev.data);
       bc.postMessage({ t: 'hello', id: PID });
@@ -1887,12 +1911,356 @@
   }
 
   /* ---------------------------------------------------------
+     Sala online (PeerJS / WebRTC)
+     O navegador do ADMINISTRADOR (quem abre a sala) funciona como
+     servidor: guarda a mesa, valida a senha e decide o que cada
+     jogador pode fazer. Jogadores só recebem a cena já "limpa"
+     (sem PV/EA de NPC nem anotações) e só movem os tokens que o
+     admin atribuir a eles. Nada passa por servidor próprio:
+     o PeerJS Cloud só apresenta os navegadores uns aos outros.
+  --------------------------------------------------------- */
+  const ROOM_KEY = 'vtt-room-v1';
+  const net = { peer: null, open: false, cfg: null, players: new Set(), retry: 0, retryTimer: null };
+
+  async function sha(s) {
+    const data = new TextEncoder().encode('vtt-gf|' + s);
+    if (window.crypto && crypto.subtle) {
+      const h = await crypto.subtle.digest('SHA-256', data);
+      return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    let h = 5381; for (const b of data) h = ((h << 5) + h + b) | 0;
+    return 'x' + (h >>> 0).toString(16);
+  }
+  const cleanCode = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
+  const peerIdOf = (code) => 'vtt-gf-' + code;
+  function peerOpts() {
+    const q = new URLSearchParams(location.search), h = q.get('peerhost');
+    if (h) return { host: h, port: +q.get('peerport') || 9000, path: q.get('peerpath') || '/', secure: q.get('peersecure') === '1' };
+    try { const o = JSON.parse(localStorage.getItem('vtt-peer-opts') || 'null'); if (o && typeof o === 'object') return o; } catch (_) {}
+    return {};
+  }
+  const roomLink = (code) => {
+    const u = new URL(location.href), q = new URLSearchParams(location.search), n = new URLSearchParams();
+    n.set('sala', code);
+    ['peerhost', 'peerport', 'peerpath', 'peersecure'].forEach((k) => { if (q.get(k)) n.set(k, q.get(k)); }); // só para testes com servidor próprio
+    u.search = '?' + n.toString(); u.hash = '';
+    return u.toString();
+  };
+
+  // strings enormes (mapa e fotos enviados do computador) vão uma vez só por conexão; depois vai só uma referência
+  const heavyKeys = new Map();
+  function heavyKey(v) {
+    let k = heavyKeys.get(v);
+    if (!k) {
+      let h = 2166136261;
+      for (let i = 0; i < v.length; i += 7) { h ^= v.charCodeAt(i); h = Math.imul(h, 16777619); }
+      k = v.length.toString(36) + '-' + (h >>> 0).toString(36);
+      heavyKeys.set(v, k);
+      if (heavyKeys.size > 300) heavyKeys.delete(heavyKeys.keys().next().value);
+    }
+    return k;
+  }
+  function packFor(rec, msg) {
+    if (msg.t !== 'state') return msg;
+    const blobs = {};
+    const snap = JSON.parse(JSON.stringify(msg.snap));
+    const walk = (o) => {
+      for (const k in o) {
+        const v = o[k];
+        if (typeof v === 'string') {
+          if (v.length > 1500) {
+            const key = heavyKey(v);
+            o[k] = '@ref:' + key;
+            if (!rec.sent.has(key)) { rec.sent.add(key); blobs[key] = v; }
+          }
+        } else if (v && typeof v === 'object') walk(v);
+      }
+    };
+    walk(snap);
+    return { t: 'state', snap, curtain: msg.curtain, blobs };
+  }
+  const blobCache = new Map();
+  function unpack(m) {
+    if (m.t !== 'state' || !m.snap) return m;
+    if (m.blobs) for (const k in m.blobs) blobCache.set(k, m.blobs[k]);
+    const walk = (o) => {
+      for (const k in o) {
+        const v = o[k];
+        if (typeof v === 'string') { if (v.startsWith('@ref:')) o[k] = blobCache.get(v.slice(5)) || ''; }
+        else if (v && typeof v === 'object') walk(v);
+      }
+    };
+    walk(m.snap);
+    return m;
+  }
+
+  /* ----- lado do ADMINISTRADOR (anfitrião) ----- */
+  function saveRoomCfg() { try { localStorage.setItem(ROOM_KEY, JSON.stringify(net.cfg)); } catch (_) {} }
+  function loadRoomCfg() {
+    try { const c = JSON.parse(localStorage.getItem(ROOM_KEY) || 'null'); if (c && c.code && c.adminHash) return c; } catch (_) {}
+    return null;
+  }
+  const ownedOf = (rec) => ((net.cfg.owners || {})[rec.key] || []).map(String).filter((id) => findToken(id));
+  function netSendRec(rec, msg) { try { rec.conn.send(packFor(rec, msg)); } catch (e) { console.warn(e); } }
+  function netBroadcast(msg) {
+    if (!net.open) return;
+    for (const rec of net.players) if (rec.authed) netSendRec(rec, msg);
+  }
+  const netPlayersOnline = () => [...net.players].filter((r) => r.authed).length;
+
+  async function openRoom(code, adminPass, playerPass) {
+    if (typeof Peer === 'undefined') { toast('A biblioteca PeerJS não carregou. Verifique a conexão e recarregue a página.', 6000); return; }
+    code = cleanCode(code);
+    if (!code) { toast('Digite um código para a sala (letras e números).'); return; }
+    if (!adminPass) { toast('Digite a senha de administrador.'); return; }
+    const saved = loadRoomCfg();
+    const aHash = await sha(adminPass);
+    if (saved && saved.code === code && saved.adminHash !== aHash) { toast('Senha de administrador incorreta para esta sala.', 4500); return; }
+    const pHash = playerPass ? await sha(playerPass) : '';
+    net.cfg = { code, adminHash: aHash, playerHash: pHash, owners: saved && saved.code === code ? (saved.owners || {}) : {} };
+    saveRoomCfg();
+    try { sessionStorage.setItem('vtt-admin-ok', aHash); } catch (_) {}
+    startPeer();
+  }
+
+  function startPeer() {
+    if (net.peer) { try { net.peer.destroy(); } catch (_) {} net.peer = null; }
+    net.open = false; clearTimeout(net.retryTimer);
+    const peer = new Peer(peerIdOf(net.cfg.code), Object.assign({ debug: 0 }, peerOpts()));
+    net.peer = peer;
+    renderNetUi('Abrindo a sala…');
+    peer.on('open', () => {
+      net.open = true; net.retry = 0;
+      try { sessionStorage.setItem('vtt-room-open', '1'); } catch (_) {}
+      renderNetUi(); sendSnapshot();
+      toast('🌐 Sala "' + net.cfg.code + '" aberta. Mande o link aos jogadores.', 5000);
+    });
+    peer.on('connection', hostOnConn);
+    peer.on('disconnected', () => { if (net.peer === peer && !peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch (_) {} }, 2000); });
+    peer.on('error', (err) => {
+      if (net.peer !== peer) return;
+      if (err.type === 'unavailable-id') {
+        if (net.retry++ < 6) { renderNetUi('Esse código ainda aparece em uso (pode ser a aba anterior). Tentando de novo…'); net.retryTimer = setTimeout(startPeer, 4000); }
+        else { closeRoom(true); toast('Esse código de sala já está aberto em outra aba ou computador. Feche-o ou escolha outro código.', 7000); }
+      } else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) {
+        renderNetUi('⚠ Sem conexão com o servidor de apresentação do PeerJS. Verifique a internet.');
+      } else console.warn('peer', err);
+    });
+  }
+
+  function closeRoom(silent) {
+    clearTimeout(net.retryTimer);
+    for (const rec of net.players) { try { rec.conn.send({ t: 'deny', reason: 'A sala foi fechada pelo mestre.' }); rec.conn.close(); } catch (_) {} }
+    net.players.clear();
+    if (net.peer) { try { net.peer.destroy(); } catch (_) {} net.peer = null; }
+    net.open = false;
+    try { sessionStorage.removeItem('vtt-room-open'); } catch (_) {}
+    renderNetUi();
+    if (!silent) toast('Sala fechada.');
+  }
+
+  function hostOnConn(conn) {
+    const rec = { conn, authed: false, name: '', key: '', sent: new Set(), lastMove: 0 };
+    rec.timer = setTimeout(() => { if (!rec.authed) { try { conn.close(); } catch (_) {} } }, 12000);
+    net.players.add(rec);
+    conn.on('data', (m) => hostOnData(rec, m));
+    conn.on('close', () => { clearTimeout(rec.timer); net.players.delete(rec); renderNetUi(); });
+    conn.on('error', (e) => console.warn(e));
+  }
+
+  async function hostOnData(rec, m) {
+    if (!m || typeof m !== 'object') return;
+    if (!rec.authed) {
+      if (m.t !== 'hello') return;
+      const deny = (reason) => { try { rec.conn.send({ t: 'deny', reason }); } catch (_) {} setTimeout(() => { try { rec.conn.close(); } catch (_) {} }, 400); };
+      const name = String(m.name || '').trim().slice(0, 24);
+      if (!name) return deny('Digite um nome.');
+      if (net.cfg.playerHash && (await sha(String(m.pass || ''))) !== net.cfg.playerHash) return deny('Senha da sala incorreta.');
+      const key = name.toLowerCase();
+      for (const o of net.players) if (o !== rec && o.authed && o.key === key) { try { o.conn.send({ t: 'deny', reason: 'Você entrou de outro lugar.', replaced: true }); o.conn.close(); } catch (_) {} net.players.delete(o); }
+      rec.name = name; rec.key = key; rec.authed = true; clearTimeout(rec.timer);
+      netSendRec(rec, { t: 'welcome', name });
+      netSendRec(rec, { t: 'you', tokens: ownedOf(rec) });
+      if (!lastSent) lastSent = publicSnapshot();
+      netSendRec(rec, { t: 'state', snap: lastSent, curtain: tx.curtain });
+      renderNetUi(); toast('🟢 ' + name + ' entrou na mesa.');
+      return;
+    }
+    if (m.t === 'move') {
+      const now = Date.now();
+      if (now - rec.lastMove < 25) return; rec.lastMove = now;
+      const id = String(m.id), t = findToken(id), gx = num(m.gx, NaN), gy = num(m.gy, NaN);
+      if (!t || !ownedOf(rec).includes(id) || !Number.isFinite(gx) || !Number.isFinite(gy) || Math.abs(gx) > 500 || Math.abs(gy) > 500) {
+        netSendRec(rec, { t: 'state', snap: lastSent || publicSnapshot(), curtain: tx.curtain });
+        return;
+      }
+      t.gx = gx; t.gy = gy; snapToken(t);
+      renderToken(t); renderDomains(); save();
+    } else if (m.t === 'roll') {
+      const label = String(m.label || '').slice(0, 24), total = num(m.total, 0), detail = String(m.detail || '').slice(0, 80);
+      const li = document.createElement('li');
+      li.innerHTML = `<span class="total">${total}</span><span class="expr">${escapeHtml(rec.name)}: ${escapeHtml(label)}</span><span class="detail">[${escapeHtml(detail)}]</span>`;
+      $('diceLog').prepend(li);
+      while ($('diceLog').children.length > 30) $('diceLog').lastChild.remove();
+      toast(`🎲 ${rec.name}: ${label} = ${total}`, 4500);
+    }
+  }
+
+  function assignToken(rec, id, on) {
+    const owners = net.cfg.owners || (net.cfg.owners = {});
+    const set = new Set((owners[rec.key] || []).map(String));
+    if (on) set.add(String(id)); else set.delete(String(id));
+    owners[rec.key] = [...set];
+    saveRoomCfg();
+    netSendRec(rec, { t: 'you', tokens: ownedOf(rec) });
+    renderNetUi();
+  }
+
+  function renderNetUi(msg) {
+    if (PLAYER) return;
+    const open = net.open, cfg = net.cfg;
+    $('netSetup').hidden = !!(cfg && net.peer);
+    $('netLive').hidden = !(cfg && net.peer);
+    if (!cfg || !net.peer) return;
+    $('netStatus').textContent = msg || (open ? `🟢 Sala "${cfg.code}" aberta · ${netPlayersOnline()} jogador(es) conectado(s)` : '🟡 Abrindo a sala…');
+    $('netLink').value = roomLink(cfg.code);
+    const ul = $('netPlayers'); ul.innerHTML = '';
+    const online = [...net.players].filter((r) => r.authed);
+    if (!online.length) { ul.innerHTML = '<li class="empty">Ninguém conectado ainda.</li>'; return; }
+    for (const rec of online) {
+      const li = document.createElement('li'); li.className = 'netp';
+      const head = document.createElement('div'); head.className = 'netp-head';
+      const nm = document.createElement('b'); nm.textContent = rec.name;
+      const kick = document.createElement('button'); kick.className = 'x'; kick.textContent = '✕'; kick.title = 'Expulsar';
+      kick.addEventListener('click', () => { try { rec.conn.send({ t: 'deny', reason: 'Você foi removido da sala.' }); rec.conn.close(); } catch (_) {} net.players.delete(rec); renderNetUi(); });
+      head.append(nm, kick);
+      const own = ownedOf(rec);
+      const chips = document.createElement('div'); chips.className = 'netp-chips';
+      own.forEach((id) => {
+        const t = findToken(id);
+        const c = document.createElement('button'); c.className = 'chip'; c.textContent = '● ' + t.name + ' ✕'; c.title = 'Tirar este token do jogador';
+        c.addEventListener('click', () => assignToken(rec, id, false));
+        chips.appendChild(c);
+      });
+      if (!own.length) chips.textContent = 'Sem token: só assiste.';
+      const row = document.createElement('div'); row.className = 'row';
+      const sel = document.createElement('select');
+      sel.add(new Option('Dar um token…', ''));
+      [...state.tokens].sort((a, b) => (a.tipo === 'jogador' ? 0 : 1) - (b.tipo === 'jogador' ? 0 : 1)).forEach((t) => { if (!own.includes(String(t.id))) sel.add(new Option(t.name, t.id)); });
+      sel.addEventListener('change', () => { if (sel.value) assignToken(rec, sel.value, true); });
+      row.appendChild(sel);
+      li.append(head, chips, row);
+      ul.appendChild(li);
+    }
+  }
+
+  function bindNet() {
+    if (PLAYER) return;
+    const saved = loadRoomCfg();
+    if (saved) { $('netCode').value = saved.code; }
+    $('btnNetOpen').addEventListener('click', () => openRoom($('netCode').value, $('netAdminPass').value, $('netPlayerPass').value));
+    $('btnNetClose').addEventListener('click', () => closeRoom());
+    $('btnNetCopy').addEventListener('click', async () => {
+      const link = $('netLink').value;
+      try { await navigator.clipboard.writeText(link); toast('Link da sala copiado.'); }
+      catch (_) { $('netLink').select(); prompt('Copie o link dos jogadores:', link); }
+    });
+    // atualizar a tela dos jogadores quando algo muda no painel
+    $('btnTx').addEventListener('click', () => renderNetUi());
+    // F5 na mesma aba: reabre a sala sozinho (a senha de admin já foi confirmada nesta aba)
+    try {
+      if (saved && sessionStorage.getItem('vtt-room-open') === '1' && sessionStorage.getItem('vtt-admin-ok') === saved.adminHash) {
+        net.cfg = saved; startPeer();
+      }
+    } catch (_) {}
+  }
+
+  /* ----- lado do JOGADOR (online) ----- */
+  const my = { name: '', pass: '', tokens: new Set() };
+  const isMine = (id) => PLAYER && !!ROOM && my.tokens.has(String(id));
+  let ppeer = null, pconn = null, pRetry = null, pWelcome = false, pStop = false, pPing = null;
+  function netSendPlayer(msg) { if (pconn && pconn.open) { try { pconn.send(msg); } catch (e) { console.warn(e); } } }
+
+  function loginMsg(s, bad) { const el = $('loginMsg'); el.textContent = s || ''; el.className = bad ? 'bad' : ''; }
+  function showLogin(show) { $('login').hidden = !show; }
+
+  function playerConnect() {
+    if (pStop) return;
+    clearTimeout(pRetry);
+    if (typeof Peer === 'undefined') { loginMsg('A biblioteca PeerJS não carregou. Recarregue a página.', true); return; }
+    const retry = () => { if (pStop) return; setPlayerStatus('🔴 reconectando…'); clearTimeout(pRetry); pRetry = setTimeout(playerConnect, 3500); };
+    const connect = () => {
+      if (pconn) { try { pconn.close(); } catch (_) {} }
+      const c = ppeer.connect(peerIdOf(ROOM), { reliable: true });
+      pconn = c;
+      c.on('open', () => c.send({ t: 'hello', name: my.name, pass: my.pass }));
+      c.on('data', (m) => netPlayerData(m));
+      c.on('close', () => { if (pconn === c) { pWelcome = false; retry(); } });
+      c.on('error', () => { if (pconn === c) retry(); });
+    };
+    if (ppeer && !ppeer.destroyed && !ppeer.disconnected) { connect(); return; }
+    if (ppeer) { try { ppeer.destroy(); } catch (_) {} }
+    ppeer = new Peer(undefined, Object.assign({ debug: 0 }, peerOpts()));
+    ppeer.on('open', connect);
+    ppeer.on('error', (err) => {
+      if (err.type === 'peer-unavailable') {
+        if (!pWelcome) loginMsg('Sala não encontrada. O mestre ainda não abriu a sala ou o código está errado. Tentando de novo…', true);
+        setPlayerStatus('🔴 sala fechada, aguardando…');
+        retry();
+      } else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) {
+        loginMsg('Sem conexão com o servidor de apresentação. Tentando de novo…', true); retry();
+      } else console.warn('peer', err);
+    });
+  }
+
+  function netPlayerData(m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'welcome') {
+      pWelcome = true; showLogin(false);
+      try { localStorage.setItem('vtt-player-name', my.name); sessionStorage.setItem('vtt-player-pass', my.pass); } catch (_) {}
+      setPlayerStatus('🟢 ' + my.name + ' · conectado');
+      clearInterval(pPing); pPing = setInterval(() => netSendPlayer({ t: 'ping' }), 8000);
+    } else if (m.t === 'deny') {
+      pStop = !!m.replaced || /senha|nome/i.test(m.reason || '');
+      if (/fechada|removido|outro lugar/i.test(m.reason || '')) pStop = true;
+      pWelcome = false;
+      loginMsg(m.reason || 'Entrada recusada.', true);
+      if (pStop) { showLogin(true); setPlayerStatus('🔴 desconectado'); $('btnLogin').disabled = false; }
+    } else if (m.t === 'you') {
+      my.tokens = new Set((m.tokens || []).map(String));
+      renderAllTokens();
+      const first = [...my.tokens][0];
+      if (first && !pWelcome) { /* nada */ }
+    } else {
+      onPlayerMsg(unpack(m));
+    }
+  }
+
+  function initOnlinePlayer() {
+    $('loginRoom').textContent = ROOM;
+    $('loginName').value = localStorage.getItem('vtt-player-name') || '';
+    $('loginPass').value = sessionStorage.getItem('vtt-player-pass') || '';
+    $('emptyHint').textContent = 'Entre na mesa para ver a cena…'; $('emptyHint').hidden = false;
+    setPlayerStatus('⚪ não conectado');
+    showLogin(true);
+    $('loginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      my.name = $('loginName').value.trim().slice(0, 24); my.pass = $('loginPass').value;
+      if (!my.name) { loginMsg('Digite seu nome.', true); return; }
+      pStop = false; loginMsg('Conectando…'); $('btnLogin').disabled = true;
+      setTimeout(() => { $('btnLogin').disabled = false; }, 4000);
+      playerConnect();
+    });
+    window.addEventListener('beforeunload', () => { pStop = true; try { if (pconn) pconn.close(); } catch (_) {} });
+  }
+
+  /* ---------------------------------------------------------
      Inicialização
   --------------------------------------------------------- */
   async function init() {
     load();
     window.VTT = { get state() { return state; }, rollDice };
-    bindToolbar(); bindMapPanel(); bindModal(); bindScene(); bindObjects(); bindDomains(); bindViewer(); bindTx();
+    bindToolbar(); bindMapPanel(); bindModal(); bindScene(); bindObjects(); bindDomains(); bindViewer(); bindTx(); bindNet();
     new ResizeObserver(() => { drawGrid(); drawFx(); }).observe(viewport);
     const tb = $('toolbar');
     const syncTb = () => document.documentElement.style.setProperty('--tb', tb.offsetHeight + 'px');
