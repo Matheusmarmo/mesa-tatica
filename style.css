@@ -68,7 +68,7 @@ button.toggle.on { background: #2e2a66; border-color: var(--accent); box-shadow:
 .wide { width: 100%; }
 .filebtn input { display: none; }
 
-select, input[type=text], input[type=number], textarea {
+select, input[type=text], input[type=number], input[type=password], textarea {
   background: #0f0e22; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; width: 100%;
 }
 #toolbar select { width: auto; max-width: 190px; }
@@ -286,7 +286,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .mini-list li.sel { border-color: var(--accent); }
 
 /* botões de domínio */
-.row button.expd, .row button.simples { flex: 1; }
+.row button.expd, .row button.simples, .row button.aberto { flex: 1; }
 button.expd {
   flex-direction: column; gap: 0; padding: 9px 12px; font-weight: 900; letter-spacing: .22em; font-size: 17px; color: #f1e4ff;
   background: linear-gradient(180deg, #6d28d9, #3b0f7a); border-color: #b685ff; text-shadow: 0 0 10px #c084fc;
@@ -296,6 +296,9 @@ button.expd small { font-size: 9.5px; letter-spacing: .08em; font-weight: 600; o
 button.expd:hover { background: linear-gradient(180deg, #7c3aed, #4c1d95); border-color: #d2b0ff; }
 button.simples { color: #d7f1ff; border-color: #6fb7e0; background: linear-gradient(180deg, #1c3a52, #12283a); }
 button.simples:hover { background: linear-gradient(180deg, #25506f, #173449); border-color: #a5dcf7; }
+button.aberto { display: flex; flex-direction: column; align-items: center; gap: 2px; font-weight: 800; letter-spacing: .08em; color: #ffe6cf; border-color: #f59e4a; background: linear-gradient(180deg, #8a3a0c, #4a1d06); }
+button.aberto small { font-size: 9.5px; letter-spacing: .08em; font-weight: 600; opacity: .85; text-transform: uppercase; }
+button.aberto:hover { background: linear-gradient(180deg, #b24d10, #66280a); border-color: #ffc88a; }
 
 /* ---------- camadas de objetos e domínios (no mundo) ---------- */
 #objLayer, #domLayer { width: 0; height: 0; pointer-events: none; }
@@ -323,6 +326,7 @@ button.simples:hover { background: linear-gradient(180deg, #25506f, #173449); bo
   background: #07020fcc; color: #e4ccff; border: calc(1px * var(--inv, 1)) solid #a855f7;
 }
 .dom.simples .dlabel { color: #d7f1ff; border-color: #7fd3ff; background: #08202ccc; }
+.dom.aberto .dlabel { color: #ffe6cf; border-color: #fb923c; background: #2a0e03cc; }
 .dom.free .dlabel { pointer-events: auto; cursor: move; touch-action: none; user-select: none; }
 
 /* Expansão: círculo escuro com borda roxa */
@@ -338,6 +342,18 @@ button.simples:hover { background: linear-gradient(180deg, #25506f, #173449); bo
 }
 @keyframes domPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.28); } }
 
+/* Domínio Aberto: Expansão sem barreira. O círculo não escurece o mapa: só um anel de brasa com a borda viva */
+.dom.aberto .ring {
+  background: radial-gradient(circle, rgb(255 140 50 / .03) 0%, rgb(255 110 30 / .10) 65%, rgb(255 80 20 / .30) 100%);
+  border: calc(4px * var(--inv, 1)) double #fb923c;
+  box-shadow: 0 0 calc(30px * var(--inv, 1)) #f97316aa, inset 0 0 calc(60px * var(--inv, 1)) #f9731655;
+  animation: domPulse 3.2s ease-in-out infinite;
+}
+.dom.aberto .ring::after {
+  content: ''; position: absolute; inset: 7%; border-radius: 50%;
+  border: calc(2px * var(--inv, 1)) dashed #fdba74aa; animation: domSpin 22s linear infinite reverse;
+}
+
 /* Domínio Simples: anel azul tracejado girando */
 .dom.simples .ring {
   background: radial-gradient(circle, rgb(170 225 255 / .08) 0%, rgb(170 225 255 / .20) 100%);
@@ -352,6 +368,7 @@ button.simples:hover { background: linear-gradient(180deg, #25506f, #173449); bo
 @keyframes domGrow { from { transform: scale(0); opacity: 0; } 30% { opacity: 1; } to { transform: scale(1); opacity: 1; } }
 .dom.spawn .shock { border: calc(5px * var(--inv, 1)) solid #c084fc; animation: domShock 1.3s ease-out both; }
 .dom.simples.spawn .shock { border-color: #bfe8ff; }
+.dom.aberto.spawn .shock { border-color: #fdba74; }
 @keyframes domShock { from { transform: scale(.2); opacity: .95; } to { transform: scale(1.18); opacity: 0; } }
 
 /* ---------- cena da Expansão de Domínio (tela cheia) ---------- */
@@ -392,6 +409,12 @@ button.simples:hover { background: linear-gradient(180deg, #25506f, #173449); bo
 #domFx.run .fxRings i:nth-child(3) { animation-delay: 1.6s; }
 @keyframes fxRing { from { transform: scale(.15); opacity: .9; } to { transform: scale(1.9); opacity: 0; } }
 
+/* cena do Domínio Aberto: tons de brasa e fundo mais leve (o mapa continua aparecendo) */
+#domFx.open { background: radial-gradient(ellipse at center, #5a1a05cc 0%, #240a03aa 55%, #000000b8 100%); }
+#domFx.open .domTitle { color: #ffd9b0; text-shadow: 0 0 10px #fb923c, 0 0 30px #f97316, 0 0 70px #c2410c, 0 4px 0 #2a0e03; }
+#domFx.open .domSub { color: #fff0e0; text-shadow: 0 0 12px #fb923c, 0 0 30px #ea580c; }
+#domFx.open .fxRings i { border-color: #fb923c; box-shadow: 0 0 40px #ea580c, inset 0 0 40px #ea580c88; }
+#domFx.open .fxFlash { background: #ffe2c2; }
 #domFx .fxFlash { position: absolute; inset: 0; background: #e9d5ff; opacity: 0; pointer-events: none; }
 #domFx.run .fxFlash { animation: fxFlash var(--dur, 4s) ease-out forwards; }
 @keyframes fxFlash { 0%, 7% { opacity: 0; } 10% { opacity: .85; } 24% { opacity: 0; } 100% { opacity: 0; } }
@@ -437,6 +460,25 @@ button.simples:hover { background: linear-gradient(180deg, #25506f, #173449); bo
 body.player-mode .player-only { display: revert; }
 body.player-mode .gm-only { display: none !important; }
 body.player-mode .token { cursor: zoom-in; }
+body.player-mode .token.mine { cursor: grab; filter: drop-shadow(0 0 calc(7px * var(--inv, 1)) #fbbf24); }
+body.player-mode .token.mine.dragging { cursor: grabbing; }
+
+/* entrada do jogador na sala online */
+#login { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; background: #0b0d12ee; padding: 16px; }
+#login[hidden] { display: none !important; }
+#login .loginbox { width: min(380px, 100%); background: #151922; border: 1px solid #343b4d; border-radius: 12px; padding: 22px 22px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 10px 40px #000a; }
+#login h2 { margin: 0; font-size: 22px; }
+#login p { margin: 0; color: #aab2c5; }
+#login label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #c9cfdd; }
+#loginMsg { min-height: 1.3em; font-size: 13px; color: #9fd8b5; }
+#loginMsg.bad { color: #ff9b8f; }
+
+/* painel da sala online */
+h4.sub { margin: 4px 0 6px; font-size: 14px; }
+.netp { display: flex; flex-direction: column; gap: 6px; align-items: stretch; padding: 8px; }
+.netp-head { display: flex; justify-content: space-between; align-items: center; }
+.netp-chips { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12px; color: #aab2c5; }
+.netp-chips .chip { border-radius: 999px; padding: 2px 9px; font-size: 12px; }
 body.player-mode .obj, body.player-mode .dom .dlabel { cursor: default; }
 .brand em { font-style: normal; color: var(--muted); font-weight: 500; }
 .pstatus { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
